@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: autoecole-db
+    environment:
+      POSTGRES_DB: autoecole_db
+      POSTGRES_USER: autoecole
+      POSTGRES_PASSWORD: autoecole123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - autoecole-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autoecole"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Spring Boot Backend
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: autoecole-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/autoecole_db
+      SPRING_DATASOURCE_USERNAME: autoecole
+      SPRING_DATASOURCE_PASSWORD: autoecole123
+      SPRING_PROFILES_ACTIVE: prod
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - autoecole-network
+
+  # Angular Frontend
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: autoecole-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - autoecole-network
+
+volumes:
+  postgres_data:
+
+networks:
+  autoecole-network:
+    driver: bridge
